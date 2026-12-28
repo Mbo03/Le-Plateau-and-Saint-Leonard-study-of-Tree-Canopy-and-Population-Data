@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<!-- Public domain (CC0): https://creativecommons.org/publicdomain/zero/1.0/ -->
+<html lang="en">
+<head>
+	<base target="_top">
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	
+	<title>Population Density (2021) &amp; Tree Canopy (2019) | Plateau-Mont-Royal and Saint-Léonard</title>
+	
+	<!--<link rel="icon" href="../../docs/images/favicon.svg" type="image/svg+xml" />-->
+
+	
+	<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css"/>
+	<script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
+
+
+	<style>
+		html, body {
+			height: 100%;
+			margin: 0;
+		}
+		.leaflet-container {
+			height: 100%;
+		}
+	</style>
+
+	<style>.info { padding: 6px 8px; font: 14px/16px Arial, Helvetica, sans-serif; background: rgba(255,255,255,0.8); box-shadow: 0 0 15px rgba(0,0,0,0.2); border-radius: 5px; } .info h4 { margin: 0 0 5px; color: #777; }
+.legend { text-align: left; line-height: 18px; color: #555; } .legend i { width: 18px; height: 18px; float: left; margin-right: 8px; opacity: 0.7; }</style>
+	<style>
+		.area-label-icon {
+			background: transparent;
+			border: 0;
+		}
+		.area-label {
+			color: #222;
+			font: bold 14px/24px Arial, Helvetica, sans-serif;
+			white-space: nowrap;
+			text-shadow: -1px -1px 2px white, 1px 1px 2px white;
+		}
+	</style>
+</head>
+<body>
+
+<div id='map'></div>
+
+<script type="text/javascript" src="plat_tp.js"></script>
+<script type="text/javascript" src="STL_TP.js"></script>
+
+<script>
+	const map = L.map('map').setView([45.525, -73.58], 13);
+
+	const tiles = L.tileLayer(
+		'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+		{
+			maxZoom: 19,
+			referrerPolicy: 'strict-origin-when-cross-origin',
+			attribution: '&copy; OpenStreetMap contributors'
+		}
+	).addTo(map);
+
+	function getColor(d) {
+		return d > 25000 ? '#BD0026' :
+			d > 20000 ? '#F03B20' :
+			d > 15000 ? '#FD8D3C' :
+			d > 10000 ? '#FEB24C' :
+			d > 5000 ? '#FED976' : '#FFFFB2';
+	}
+
+	function getColor2(d) {
+		return d > 40 ? '#00441b' :
+			d > 30 ? '#006d2c' :
+			d > 20 ? '#238b45' :
+			d > 15 ? '#41ab5d' :
+			d > 10 ? '#74c476' :
+			d > 5 ? '#a1d99b' : '#edf8e9';
+	}
+
+	function stylePop(feature) {
+		return {
+			weight: 2,
+			opacity: 1,
+			color: 'white',
+			dashArray: '3',
+			fillOpacity: 0.7,
+			fillColor: getColor(Math.round(feature.properties.POP_DEN))
+		};
+	}
+
+	function styleTree(feature) {
+		return {
+			weight: 2,
+			opacity: 1,
+			color: 'white',
+			dashArray: '3',
+			fillOpacity: 0.7,
+			fillColor: getColor2(feature.properties.TREE_PCT)
+		};
+	}
+
+	const info = L.control();
+	info.onAdd = function () {
+		this._div = L.DomUtil.create('div', 'info');
+		this.update();
+		return this._div;
+	};
+	info.update = function (props) {
+		this._div.innerHTML = '<h4>Population Density (2021) &amp; Tree Canopy (2019)<br>Le Plateau-Mont-Royal and Saint-Léonard</h4>' + (props ?
+			'<b>Dissemination Area ID: ' + props.id + '</b><br />' +
+			Math.round(props.POP_DEN).toLocaleString() + ' people / km<sup>2</sup><br />' +
+			'Tree Canopy: <b>' + props.TREE_PCT + '%</b>'
+			: 'Hover over a dissemination area');
+	};
+	info.addTo(map);
+
+	let highlightedLayer = null;
+	let highlightedParent = null;
+
+	function clearHighlight() {
+		if (highlightedLayer) {
+			highlightedParent.resetStyle(highlightedLayer);
+			highlightedLayer = null;
+			highlightedParent = null;
+		}
+	}
+
+	function highlightFeature(e, parentLayer) {
+		const layer = e.target;
+		if (highlightedLayer !== layer) {
+			clearHighlight();
+			highlightedLayer = layer;
+			highlightedParent = parentLayer;
+		}
+		layer.setStyle({ weight: 5, color: '#000', dashArray: '', fillOpacity: 0.7 });
+		info.update(layer.feature.properties);
+	}
+
+	function zoomToFeature(e) {
+		map.fitBounds(e.target.getBounds());
+	}
+
+	function bindEvents(parentLayer) {
+		return function (feature, layer) {
+			layer.on({
+				mouseover: e => highlightFeature(e, parentLayer),
+				mouseout: (e) => {
+					if (e.target !== highlightedLayer) {
+						return;
+					}
+					clearHighlight();
+					info.update();
+				},
+				click: zoomToFeature
+			});
+		};
+	}
+
+	const popPlat = L.geoJSON(platDATA, { style: stylePop });
+	popPlat.eachLayer(layer => bindEvents(popPlat)(layer.feature, layer));
+
+	const popStl = L.geoJSON(stlData, { style: stylePop });
+	popStl.eachLayer(layer => bindEvents(popStl)(layer.feature, layer));
+
+	const treePlat = L.geoJSON(platDATA, { style: styleTree });
+	treePlat.eachLayer(layer => bindEvents(treePlat)(layer.feature, layer));
+
+	const treeStl = L.geoJSON(stlData, { style: styleTree });
+	treeStl.eachLayer(layer => bindEvents(treeStl)(layer.feature, layer));
+
+	const popGroup = L.layerGroup([popPlat, popStl]).addTo(map);
+	const treeGroup = L.layerGroup([treePlat, treeStl]);
+
+	const plateauBounds = popPlat.getBounds();
+	const stLeonardBounds = popStl.getBounds();
+	L.layerGroup([
+		L.marker(plateauBounds.getCenter(), {
+			icon: L.divIcon({
+				className: 'area-label-icon',
+				html: '<span class="area-label">Le Plateau-Mont-Royal</span>',
+				iconSize: [220, 24],
+				iconAnchor: [110, 12]
+			}),
+			interactive: false
+		}),
+		L.marker(stLeonardBounds.getCenter(), {
+			icon: L.divIcon({
+				className: 'area-label-icon',
+				html: '<span class="area-label">Saint-Léonard</span>',
+				iconSize: [140, 24],
+				iconAnchor: [70, 12]
+			}),
+			interactive: false
+		})
+	]).addTo(map);
+	const combinedBounds = L.latLngBounds()
+		.extend(plateauBounds)
+		.extend(stLeonardBounds);
+	map.fitBounds(combinedBounds.pad(0.05));
+
+	const overlays = {
+		'Population Density': popGroup,
+		'Tree Canopy (%)': treeGroup
+	};
+	L.control.layers(null, overlays, {
+		collapsed: false,
+		position: 'topleft'
+	}).addTo(map);
+
+	map.attributionControl.addAttribution(
+		'Census data: <a href="https://www12.statcan.gc.ca/census-recensement/2021/dp-pd/prof/index.cfm?Lang=E">Statistics Canada, 2021 Census</a> | ' +
+		'Tree canopy data (2019): <a href="https://open.canada.ca/data/en/dataset/36f48854-474b-43d2-a16d-a433da8a1447/resource/81f14dfe-0d06-48cc-98c6-6872780b06f6">Open Government Canada</a>'
+	);
+
+	const legend = L.control({ position: 'bottomright' });
+	legend.onAdd = function () {
+		this._div = L.DomUtil.create('div', 'info legend');
+		this.update(false);
+		return this._div;
+	};
+	legend.update = function (showTreeCanopy) {
+		const grades = showTreeCanopy
+			? [0, 5, 10, 15, 20, 30, 40]
+			: [0, 5000, 10000, 15000, 20000, 25000];
+		const color = showTreeCanopy ? getColor2 : getColor;
+		const title = showTreeCanopy
+			? '<strong>Tree Canopy (%)</strong>'
+			: '<strong>Pop. Density (/km&sup2;)</strong>';
+		const labels = [title];
+		for (let i = 0; i < grades.length; i++) {
+			const from = grades[i];
+			const to = grades[i + 1];
+			labels.push(
+				`<i style="background:${color(from + 1)}"></i> ` +
+				`${from}${to ? `&ndash;${to}` : '+'}`
+			);
+		}
+		this._div.innerHTML = labels.join('<br>');
+	};
+	legend.addTo(map);
+	map.on('overlayadd overlayremove', function () {
+		clearHighlight();
+		info.update();
+		legend.update(map.hasLayer(treeGroup));
+	});
+</script>
+
+
+</body>
+</html>
